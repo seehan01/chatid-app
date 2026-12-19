@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>chatid.com - Aplikasi Chat Real-Time & Moderasi</title>
+  <style>
+    :root {
+      --bg: #0b1220;
+      --panel: #111a2e;
+      --panel-2: #17233d;
+      --text: #e6eefc;
+      --muted: #93a4c3;
+      --accent: #22c55e;
+      --accent-2: #3b82f6;
+      --danger: #ef4444;
+      --warn: #f59e0b;
+      --border: #263554;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    .app {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 16px;
+    }
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      justify-content: space-between;
+      align-items: center;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 16px;
+      margin-bottom: 14px;
+    }
+    .brand { font-weight: 700; font-size: 18px; }
+    .status { font-size: 12px; color: var(--accent); margin-left: 8px; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    input, textarea, select, button {
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      padding: 9px 12px;
+      font-size: 14px;
+    }
+    button { cursor: pointer; font-weight: 600; }
+    button.primary { background: var(--accent-2); border-color: var(--accent-2); }
+    button.success { background: var(--accent); color: #06210f; border-color: var(--accent); }
+    button.danger { background: var(--danger); border-color: var(--danger); }
+    button.warn { background: var(--warn); color: #1f1400; border-color: var(--warn); }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+    .auth-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 14px;
+    }
+    .chat-layout {
+      display: grid;
+      grid-template-columns: 300px 1fr;
+      gap: 14px;
+      min-height: 540px;
+    }
+    @media (max-width: 780px) {
+      .chat-layout { grid-template-columns: 1fr; }
+    }
+    .messages {
+      height: 360px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 10px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      margin: 10px 0;
+    }
+    .msg {
+      max-width: 78%;
+      padding: 9px 12px;
+      border-radius: 10px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+    }
+    .msg.me { align-self: flex-end; background: #163a5f; }
+    .msg.admin { border-color: var(--warn); background: #2d230b; }
+    .meta { font-size: 11px; color: var(--muted); margin-bottom: 4px; }
+    .contact-item {
+      padding: 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      margin-bottom: 8px;
+      cursor: pointer;
+    }
+    .contact-item.active { border-color: var(--accent-2); background: var(--panel-2); }
+    .muted { color: var(--muted); font-size: 13px; }
+    .hidden { display: none !important; }
+    .badge {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+    }
+    .list-item {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 10px;
+      background: var(--panel-2);
+    }
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,.65);
+      display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 50;
+    }
+    .modal {
+      width: 100%; max-width: 440px;
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: 12px; padding: 18px;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="topbar">
+      <div>
+        <span class="brand">chatid.com</span>
+        <span id="dbStatus" class="status">Menghubungkan Firebase...</span>
+      </div>
+      <div class="row">
+        <span id="meBadge" class="badge hidden"></span>
+        <button id="btnAdminOpen" class="warn">Panel Admin</button>
+        <button id="btnLogout" class="hidden">Keluar</button>
+      </div>
+    </div>
+
+    <div id="authView" class="card">
+      <p class="muted">Pemberitahuan: Akun, ID 6-digit, pesan, dan laporan disimpan di Firebase Realtime Database dan dapat dipantau oleh Admin.</p>
+      <div class="auth-grid">
+        <form id="registerForm" class="card" style="margin:0;">
+          <h3>Daftar Akun Baru</h3>
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            <input id="regUser" placeholder="Username (contoh: rizky_pratama)" required />
+            <input id="regPass" type="password" placeholder="PIN / Sandi (min. 4 karakter)" minlength="4" required />
+            <button class="success" type="submit">Buat Akun &amp; ID 6-Digit</button>
+          </div>
+        </form>
+        <form id="loginForm" class="card" style="margin:0;">
+          <h3>Masuk Akun</h3>
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            <input id="loginUser" placeholder="Username" required />
+            <input id="loginPass" type="password" placeholder="PIN / Sandi" required />
+            <button class="primary" type="submit">Masuk</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div id="chatView" class="chat-layout hidden">
+      <div class="card" style="margin:0;">
+        <h3>Cari ID 6-Digit</h3>
+        <div class="row" style="margin-bottom:10px;">
+          <input id="searchIdInput" maxlength="6" placeholder="Masukkan 6 digit ID" style="flex:1;" />
+          <button id="btnStartChat" class="primary">Chat</button>
+        </div>
+        <div class="muted" style="margin-bottom:8px;">Kontak &amp; Riwayat</div>
+        <div id="contactsList"></div>
+      </div>
+
+      <div class="card" style="margin:0;display:flex;flex-direction:column;">
+        <div class="row" style="justify-content:space-between;border-bottom:1px solid var(--border);padding-bottom:10px;">
+          <div>
+            <strong id="activePeerName">Pilih atau cari ID 6-digit</strong>
+            <div id="activePeerId" class="muted">ID: -</div>
+          </div>
+          <div class="row">
+            <button id="btnContactInfo" class="hidden">Info Kontak</button>
+            <button id="btnOpenReport" class="danger">Lapor</button>
+          </div>
+        </div>
+        <div id="messagesBox" class="messages"></div>
+        <form id="sendMsgForm" class="row">
+          <input id="msgInput" placeholder="Ketik pesan..." style="flex:1;" required />
+          <button class="success" type="submit">Kirim</button>
+        </form>
+      </div>
+    </div>
+
+    <div id="adminView" class="card hidden">
+      <div class="row" style="justify-content:space-between;margin-bottom:12px;">
+        <div>
+          <h3 style="margin:0;">Panel Admin — chatid.com</h3>
+          <span class="muted">Terverifikasi PIN 0921</span>
+        </div>
+        <button id="btnAdminClose">Tutup Panel</button>
+      </div>
+      <div class="row" style="margin-bottom:12px;">
+        <button data-tab="users" class="primary admin-tab">Kelola Akun</button>
+        <button data-tab="broadcast" class="admin-tab">Chat sebagai ADMIN CHATID</button>
+        <button data-tab="logs" class="admin-tab">Semua Log Chat</button>
+        <button data-tab="reports" class="admin-tab">Laporan Pengguna</button>
+      </div>
+      <div id="adminContent"></div>
+    </div>
+  </div>
+
+  <div id="modalRoot" class="modal-backdrop hidden">
+    <div class="modal" id="modalBox"></div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import {
+      getDatabase, ref, set, get, update, remove, push, onValue
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-database.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyCmTWBHWyadr_U4JFzDcWoWhq2bctfy78s",
+      authDomain: "chatid--app.firebaseapp.com",
+      databaseURL: "https://chatid--app-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "chatid--app",
+      storageBucket: "chatid--app.firebasestorage.app",
+      messagingSenderId: "421250661739",
+      appId: "1:421250661739:web:f918e597d70a7f5bcce02e"
+    };
+
+    const ADMIN_PIN = "0921";
+    const SESSION_KEY = "chatid_session_id";
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+
+    let state = {
+      users: {},
+      messages: {},
+      reports: {},
+      me: null,
+      peerId: null,
+      adminAuthed: false,
+      adminTab: "users"
+    };
+
+    const $ = (id) => document.getElementById(id);
+    const threadKey = (a, b) => [String(a), String(b)].sort().join("_");
+    const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    }[c]));
+
+    function openModal(html) {
+      $("modalBox").innerHTML = html;
+      $("modalRoot").classList.remove("hidden");
+    }
+    function closeModal() {
+      $("modalRoot").classList.add("hidden");
+      $("modalBox").innerHTML = "";
+    }
+    $("modalRoot").addEventListener("click", (e) => {
+      if (e.target === $("modalRoot")) closeModal();
+    });
+
+    function syncViews() {
+      const loggedIn = Boolean(state.me && state.users[state.me]);
+      $("authView").classList.toggle("hidden", loggedIn || state.adminAuthed);
+      $("chatView").classList.toggle("hidden", !loggedIn || state.adminAuthed);
+      $("adminView").classList.toggle("hidden", !state.adminAuthed);
+      $("btnLogout").classList.toggle("hidden", !loggedIn);
+
+      if (loggedIn) {
+        const u = state.users[state.me];
+        $("meBadge").textContent = `${u.username} • ID: ${u.id}`;
+        $("meBadge").classList.remove("hidden");
+      } else {
+        $("meBadge").classList.add("hidden");
+      }
+      renderContacts();
+      renderMessages();
+      if (state.adminAuthed) renderAdmin();
+    }
+
+    async function generateUniqueId() {
+      for (let i = 0; i < 30; i++) {
+        const id = String(Math.floor(100000 + Math.random() * 900000));
+        if (!state.users[id]) return id;
+      }
+      return String(Date.now()).slice(-6);
+    }
+
+    onValue(ref(db, ".info/connected"), (snap) => {
+      $("dbStatus").textContent = snap.val() ? "Firebase Online" : "Terputus";
+      $("dbStatus").style.color = snap.val() ? "#22c55e" : "#f59e0b";
+    });
+
+    onValue(ref(db, "users"), (snap) => {
+      state.users = snap.val() || {};
+      const savedId = localStorage.getItem(SESSION_KEY);
+      if (savedId && state.users[savedId] && !state.users[savedId].blocked) {
+        state.me = savedId;
+      } else if (savedId && (!state.users[savedId] || state.users[savedId].blocked)) {
+        localStorage.removeItem(SESSION_KEY);
+        state.me = null;
+      }
+      syncViews();
+    });
+
+    onValue(ref(db, "messages"), (snap) => {
+      state.messages = snap.val() || {};
+      renderContacts();
+      renderMessages();
+      if (state.adminAuthed) renderAdmin();
+    });
+
+    onValue(ref(db, "reports"), (snap) => {
+      state.reports = snap.val() || {};
+      if (state.adminAuthed) renderAdmin();
+    });
+
+    $("registerForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const username = $("regUser").value.trim().toLowerCase();
+      const pin = $("regPass").value.trim();
+      if (!username || pin.length < 4) return;
+      const exists = Object.values(state.users).some((u) => u.username === username);
+      if (exists) return alert("Username sudah dipakai.");
+
+      const id = await generateUniqueId();
+      const userObj = { id, username, pin, blocked: false, createdAt: Date.now() };
+      await set(ref(db, `users/${id}`), userObj);
+      localStorage.setItem(SESSION_KEY, id);
+      state.me = id;
+      $("registerForm").reset();
+      alert(`Akun dibuat! ID 6-digit kamu: ${id}`);
+      syncViews();
+    });
+
+    $("loginForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const username = $("loginUser").value.trim().toLowerCase();
+      const pin = $("loginPass").value.trim();
+      const found = Object.values(state.users).find(
+        (u) => u.username === username && String(u.pin) === pin
+      );
+      if (!found) return alert("Username atau PIN salah.");
+      if (found.blocked) return alert("Akun ini sedang diblokir oleh ADMIN CHATID.");
+      localStorage.setItem(SESSION_KEY, found.id);
+      state.me = found.id;
+      $("loginForm").reset();
+      syncViews();
+    });
+
+    $("btnLogout").addEventListener("click", () => {
+      localStorage.removeItem(SESSION_KEY);
+      state.me = null;
+      state.peerId = null;
+      syncViews();
+    });
+
+    $("btnStartChat").addEventListener("click", () => {
+      const targetId = $("searchIdInput").value.trim();
+      if (!/^\d{6}$/.test(targetId)) return alert("Masukkan 6 digit ID.");
+      if (!state.users[targetId]) return alert("ID tidak ditemukan.");
+      state.peerId = targetId;
+      renderContacts();
+      renderMessages();
+    });
+
+    function renderContacts() {
+      const list = $("contactsList");
+      if (!state.me) return;
+      const peers = new Set();
+      if (state.peerId) peers.add(state.peerId);
+      Object.values(state.messages).forEach((m) => {
+        if (m.fromId === state.me && m.toId) peers.add(m.toId);
+        if (m.toId === state.me && m.fromId && m.fromId !== "ADMIN") peers.add(m.fromId);
+      });
+      const arr = [...peers].filter((id) => id !== state.me && state.users[id]);
+      list.innerHTML = arr.length ? arr.map((id) => {
+        const u = state.users[id];
+        return `<div class="contact-item ${state.peerId === id ? "active" : ""}" data-peer="${id}">
+          <strong>${esc(u.username)}</strong>
+          <div class="muted">ID: ${esc(u.id)}</div>
+        </div>`;
+      }).join("") : `<div class="muted">Belum ada percakapan.</div>`;
+
+      list.querySelectorAll("[data-peer]").forEach((el) => {
+        el.addEventListener("click", () => {
+          state.peerId = el.dataset.peer;
+          renderContacts();
+          renderMessages();
+        });
+      });
+    }
+
+    function renderMessages() {
+      const peer = state.peerId && state.users[state.peerId] ? state.users[state.peerId] : null;
+      $("activePeerName").textContent = peer ? peer.username : "Pilih atau cari ID 6-digit";
+      $("activePeerId").textContent = peer ? `ID: ${peer.id}` : "ID: -";
+      $("btnContactInfo").classList.toggle("hidden", !peer);
+
+      const box = $("messagesBox");
+      if (!state.me) return;
+      const key = peer ? threadKey(state.me, peer.id) : null;
+      const items = Object.values(state.messages)
+        .filter((m) => m.toId === state.me && m.fromId === "ADMIN" || (key && m.thread === key))
+        .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+
+      box.innerHTML = items.length ? items.map((m) => {
+        const isAdmin = m.fromId === "ADMIN";
+        const isMe = m.fromId === state.me;
+        return `<div class="msg ${isMe ? "me" : ""} ${isAdmin ? "admin" : ""}">
+          <div class="meta">${esc(isAdmin ? "ADMIN CHATID" : (state.users[m.fromId]?.username || m.fromId))}</div>
+          <div>${esc(m.text)}</div>
+        </div>`;
+      }).join("") : `<div class="muted">Belum ada pesan.</div>`;
+      box.scrollTop = box.scrollHeight;
+    }
+
+    $("sendMsgForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!state.me || !state.peerId) return alert("Pilih kontak atau cari ID 6-digit dulu.");
+      const text = $("msgInput").value.trim();
+      if (!text) return;
+      await push(ref(db, "messages"), {
+        thread: threadKey(state.me, state.peerId),
+        fromId: state.me,
+        toId: state.peerId,
+        text,
+        createdAt: Date.now()
+      });
+      $("msgInput").value = "";
+    });
+
+    $("btnContactInfo").addEventListener("click", () => {
+      const peer = state.users[state.peerId];
+      if (!peer) return;
+      openModal(`
+        <h3>Info Kontak</h3>
+        <p><strong>Username:</strong> ${esc(peer.username)}</p>
+        <p><strong>ID 6-Digit:</strong> ${esc(peer.id)}</p>
+        <div class="row">
+          <button id="copyPeerId" class="primary">Salin ID</button>
+          <button id="closeModalBtn">Tutup</button>
+        </div>
+      `);
+      $("copyPeerId").onclick = () => navigator.clipboard?.writeText(peer.id);
+      $("closeModalBtn").onclick = closeModal;
+    });
+
+    $("btnOpenReport").addEventListener("click", () => {
+      const peer = state.peerId && state.users[state.peerId] ? state.users[state.peerId] : null;
+      openModal(`
+        <h3>Laporkan Pengguna</h3>
+        <form id="reportForm" style="display:flex;flex-direction:column;gap:8px;">
+          <input id="repUser" value="${peer ? esc(peer.username) : ""}" placeholder="Nama pengguna" required />
+          <input id="repId" value="${peer ? esc(peer.id) : ""}" maxlength="6" placeholder="ID 6-digit pengguna" required />
+          <textarea id="repReason" rows="3" placeholder="Alasan laporan..." required></textarea>
+          <div class="row">
+            <button class="danger" type="submit">Kirim Laporan</button>
+            <button type="button" id="cancelRep">Batal</button>
+          </div>
+        </form>
+      `);
+      $("cancelRep").onclick = closeModal;
+      $("reportForm").onsubmit = async (e) => {
+        e.preventDefault();
+        await push(ref(db, "reports"), {
+          targetUsername: $("repUser").value.trim(),
+          targetId: $("repId").value.trim(),
+          reason: $("repReason").value.trim(),
+          reporterId: state.me || "guest",
+          createdAt: Date.now()
+        });
+        openModal(`
+          <h3>Laporan Terkirim</h3>
+          <p>Laporan akan diperiksa, terimakasih atas laporannya.</p>
+          <button class="primary" id="okRep">Tutup</button>
+        `);
+        $("okRep").onclick = closeModal;
+      };
+    });
+
+    $("btnAdminOpen").addEventListener("click", () => {
+      if (state.adminAuthed) return syncViews();
+      openModal(`
+        <h3>Masuk Panel Admin</h3>
+        <form id="pinForm" style="display:flex;flex-direction:column;gap:8px;">
+          <input id="adminPinInput" type="password" maxlength="4" placeholder="Masukkan PIN Admin" required />
+          <div class="row">
+            <button class="warn" type="submit">Buka Panel</button>
+            <button type="button" id="cancelPin">Batal</button>
+          </div>
+        </form>
+      `);
+      $("cancelPin").onclick = closeModal;
+      $("pinForm").onsubmit = (e) => {
+        e.preventDefault();
+        if ($("adminPinInput").value.trim() !== ADMIN_PIN) return alert("PIN salah.");
+        state.adminAuthed = true;
+        closeModal();
+        syncViews();
+      };
+    });
+
+    $("btnAdminClose").addEventListener("click", () => {
+      state.adminAuthed = false;
+      syncViews();
+    });
+
+    document.querySelectorAll(".admin-tab").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.adminTab = btn.dataset.tab;
+        renderAdmin();
+      });
+    });
+
+    function renderAdmin() {
+      const box = $("adminContent");
+      const users = Object.values(state.users);
+      if (state.adminTab === "users") {
+        box.innerHTML = users.map((u) => `
+          <div class="list-item">
+            <strong>${esc(u.username)}</strong> <span class="badge">ID: ${esc(u.id)}</span>
+            <span class="badge">${u.blocked ? "DIBLOKIR" : "AKTIF"}</span>
+            <div class="muted">PIN / Sandi: <strong>${esc(u.pin)}</strong></div>
+            <div class="row" style="margin-top:8px;">
+              <button class="warn" data-toggle="${u.id}">${u.blocked ? "Buka Blokir" : "Blokir"}</button>
+              <button class="danger" data-del="${u.id}">Hapus</button>
+            </div>
+          </div>
+        `).join("") || `<div class="muted">Belum ada akun.</div>`;
+        box.querySelectorAll("[data-toggle]").forEach((b) => {
+          b.onclick = () => update(ref(db, `users/${b.dataset.toggle}`), {
+            blocked: !state.users[b.dataset.toggle]?.blocked
+          });
+        });
+        box.querySelectorAll("[data-del]").forEach((b) => {
+          b.onclick = async () => {
+            if (confirm("Hapus akun ini permanen?")) await remove(ref(db, `users/${b.dataset.del}`));
+          };
+        });
+      } else if (state.adminTab === "broadcast") {
+        box.innerHTML = `
+          <form id="adminChatForm" style="display:flex;flex-direction:column;gap:8px;max-width:480px;">
+            <select id="adminTargetId" required>
+              <option value="">Pilih penerima...</option>
+              ${users.map((u) => `<option value="${esc(u.id)}">${esc(u.username)} (${esc(u.id)})</option>`).join("")}
+            </select>
+            <textarea id="adminMsgText" rows="3" placeholder="Pesan sebagai ADMIN CHATID..." required></textarea>
+            <button class="warn" type="submit">Kirim sebagai ADMIN CHATID</button>
+          </form>
+        `;
+        $("adminChatForm").onsubmit = async (e) => {
+          e.preventDefault();
+          const toId = $("adminTargetId").value;
+          const text = $("adminMsgText").value.trim();
+          await push(ref(db, "messages"), {
+            thread: `ADMIN_${toId}`,
+            fromId: "ADMIN",
+            toId,
+            text,
+            createdAt: Date.now()
+          });
+          $("adminMsgText").value = "";
+          alert("Pesan terkirim sebagai ADMIN CHATID.");
+        };
+      } else if (state.adminTab === "logs") {
+        const msgs = Object.values(state.messages).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+        box.innerHTML = msgs.map((m) => `
+          <div class="list-item">
+            <div class="meta">${esc(m.fromId === "ADMIN" ? "ADMIN CHATID" : (state.users[m.fromId]?.username || m.fromId))} → ${esc(state.users[m.toId]?.username || m.toId)} (${esc(m.toId)})</div>
+            <div>${esc(m.text)}</div>
+          </div>
+        `).join("") || `<div class="muted">Belum ada log chat.</div>`;
+      } else {
+        const reps = Object.values(state.reports).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+        box.innerHTML = reps.map((r) => `
+          <div class="list-item">
+            <strong>${esc(r.targetUsername)}</strong> (ID: ${esc(r.targetId)})
+            <div>${esc(r.reason)}</div>
+          </div>
+        `).join("") || `<div class="muted">Belum ada laporan.</div>`;
+      }
+    }
+  </script>
+</body>
+</html>
