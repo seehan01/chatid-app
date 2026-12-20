@@ -1,7 +1,5 @@
 <!DOCTYPE html>
 <html lang="id">
-<!DOCTYPE html>
-<html lang="id">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -254,6 +252,7 @@
       $("chatView").classList.toggle("hidden", !loggedIn || showAdmin);
       $("adminView").classList.toggle("hidden", !showAdmin);
 
+      $("btnAdminOpen").classList.toggle("hidden", loggedIn || showAdmin);
       $("btnLogout").classList.toggle("hidden", !loggedIn || state.impersonating);
       $("btnSecurity").classList.toggle("hidden", !loggedIn);
       $("btnSupportTop").classList.toggle("hidden", !loggedIn);
