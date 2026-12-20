@@ -1,5 +1,7 @@
 <!DOCTYPE html>
 <html lang="id">
+<!DOCTYPE html>
+<html lang="id">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -39,6 +41,7 @@
       color: var(--text); padding: 9px 12px; font-size: 14px;
     }
     button { cursor: pointer; font-weight: 600; }
+    button.sm { padding: 4px 8px; font-size: 11px; border-radius: 6px; }
     button.primary { background: var(--accent-2); border-color: var(--accent-2); }
     button.success { background: var(--accent); color: #06210f; border-color: var(--accent); }
     button.danger { background: var(--danger); border-color: var(--danger); }
@@ -65,7 +68,7 @@
     }
     .msg.me { align-self: flex-end; background: #163a5f; }
     .msg.admin { border-color: var(--warn); background: #2d230b; }
-    .meta { font-size: 11px; color: var(--muted); margin-bottom: 4px; }
+    .meta { font-size: 11px; color: var(--muted); margin-bottom: 4px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
     .contact-item { padding: 10px; border-radius: 8px; border: 1px solid var(--border); margin-bottom: 8px; cursor: pointer; }
     .contact-item.active { border-color: var(--accent-2); background: var(--panel-2); }
     .muted { color: var(--muted); font-size: 13px; }
@@ -103,7 +106,10 @@
       <div>
         <strong>Mode Intip Admin:</strong> Kamu sedang melihat akun <span id="impersonateLabel"></span> (pengguna tidak tahu).
       </div>
-      <button id="btnExitImpersonate" class="warn">Kembali ke Panel Admin</button>
+      <div class="row">
+        <button id="btnPurgeUserMsgs" class="danger">Hapus Semua Chat Akun Ini</button>
+        <button id="btnExitImpersonate" class="warn">Kembali ke Panel Admin</button>
+      </div>
     </div>
 
     <div id="authView" class="card">
@@ -208,6 +214,7 @@
     const DEFAULT_ADMIN_PASS = "ADMINCHATID";
     const ADMIN_PEER_ID = "ADMIN";
     const SESSION_KEY = "chatid_session_id";
+    const DELETE_WINDOW_MS = 5 * 60 * 1000;
 
     const app = initializeApp(firebaseConfig);
     const db = getDatabase(app);
@@ -323,6 +330,10 @@
       state.supportTickets = snap.val() || {};
       if (state.adminAuthed && !state.impersonating) renderAdmin();
     });
+
+    setInterval(() => {
+      if (state.me && !state.impersonating) renderMessages();
+    }, 15000);
 
     $("registerForm").addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -525,27 +536,63 @@
 
       const adminKey = adminThreadKey(state.me);
       const peerKey = peer ? threadKey(state.me, peer.id) : null;
+      const now = Date.now();
 
-      const items = Object.values(state.messages)
-        .filter((m) => {
+      const items = Object.entries(state.messages)
+        .filter(([, m]) => {
           if (isAdminChat) {
             return m.thread === adminKey || (m.fromId === ADMIN_PEER_ID && m.toId === state.me);
           }
           return peerKey && m.thread === peerKey;
         })
-        .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+        .sort((a, b) => (a[1].createdAt || 0) - (b[1].createdAt || 0));
 
-      box.innerHTML = items.length ? items.map((m) => {
+      box.innerHTML = items.length ? items.map(([msgId, m]) => {
         const isAdmin = m.fromId === ADMIN_PEER_ID;
         const isMe = m.fromId === state.me;
         const sender = state.users[m.fromId];
+        const within5Min = (now - (m.createdAt || 0)) <= DELETE_WINDOW_MS;
+        const canDelete = state.impersonating || (isMe && within5Min);
+
         return `<div class="msg ${isMe ? "me" : ""} ${isAdmin ? "admin" : ""}">
-          <div class="meta">${esc(isAdmin ? "ADMIN CHATID" : (sender?.username || m.fromId))} ${!isAdmin && sender?.verified ? "✔ Verified" : ""}</div>
+          <div class="meta">
+            <span>${esc(isAdmin ? "ADMIN CHATID" : (sender?.username || m.fromId))} ${!isAdmin && sender?.verified ? "✔ Verified" : ""}</span>
+            ${canDelete ? `<button class="danger sm" data-del-msg="${esc(msgId)}">Hapus</button>` : ""}
+          </div>
           <div>${esc(m.text)}</div>
         </div>`;
       }).join("") : `<div class="muted">Belum ada pesan.</div>`;
+
+      box.querySelectorAll("[data-del-msg]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const msgId = btn.dataset.delMsg;
+          const m = state.messages[msgId];
+          if (!m) return;
+          const within5Min = (Date.now() - (m.createdAt || 0)) <= DELETE_WINDOW_MS;
+          if (!state.impersonating && (m.fromId !== state.me || !within5Min)) {
+            return alert("Pesan hanya bisa dihapus dalam 5 menit setelah dikirim.");
+          }
+          if (!confirm("Hapus pesan ini?")) return;
+          await remove(ref(db, `messages/${msgId}`));
+        });
+      });
+
       box.scrollTop = box.scrollHeight;
     }
+
+    $("btnPurgeUserMsgs").addEventListener("click", async () => {
+      if (!state.impersonating || !state.me) return;
+      const uid = state.me;
+      const uname = state.users[uid]?.username || uid;
+      if (!confirm(`Hapus SEMUA pesan yang terkait dengan akun ${uname} (${uid})?`)) return;
+
+      const targets = Object.entries(state.messages)
+        .filter(([, m]) => m.fromId === uid || m.toId === uid || m.thread === adminThreadKey(uid))
+        .map(([id]) => remove(ref(db, `messages/${id}`)));
+
+      await Promise.all(targets);
+      alert("Semua pesan akun tersebut berhasil dihapus.");
+    });
 
     $("sendMsgForm").addEventListener("submit", async (e) => {
       e.preventDefault();
